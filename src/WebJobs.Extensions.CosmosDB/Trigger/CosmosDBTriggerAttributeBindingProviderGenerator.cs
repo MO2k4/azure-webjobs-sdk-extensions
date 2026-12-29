@@ -4,8 +4,9 @@
 using System;
 using System.Reflection;
 using System.Threading.Tasks;
+using Microsoft.Azure.Cosmos;
+using Microsoft.Azure.WebJobs.Host;
 using Microsoft.Azure.WebJobs.Host.Triggers;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Newtonsoft.Json.Linq;
 
@@ -19,14 +20,19 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDB
         private readonly INameResolver _nameResolver;
         private readonly CosmosDBOptions _options;
         private readonly ILoggerFactory _loggerFactory;
+        private readonly IDrainModeManager _drainModeManager;
         private readonly CosmosDBExtensionConfigProvider _configProvider;
 
-        public CosmosDBTriggerAttributeBindingProviderGenerator(INameResolver nameResolver, CosmosDBOptions options,
-            CosmosDBExtensionConfigProvider configProvider, ILoggerFactory loggerFactory)
+        public CosmosDBTriggerAttributeBindingProviderGenerator(INameResolver nameResolver,
+            CosmosDBOptions options,
+            CosmosDBExtensionConfigProvider configProvider,
+            IDrainModeManager drainModeManager,
+            ILoggerFactory loggerFactory)
         {
             _nameResolver = nameResolver;
             _options = options;
             _configProvider = configProvider;
+            _drainModeManager = drainModeManager;
             _loggerFactory = loggerFactory;
         }
 
@@ -43,7 +49,8 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDB
 
             Type documentType = CosmosDBTriggerAttributeBindingProviderGenerator.GetParameterType(context.Parameter);
 
-            if (typeof(JArray).IsAssignableFrom(documentType))
+            if (typeof(JArray).IsAssignableFrom(documentType)
+                || typeof(JObject[]).IsAssignableFrom(documentType))
             {
                 documentType = typeof(JObject); // When binding to JArray, use JObject as contract.
             }
@@ -53,15 +60,29 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDB
                 documentType = typeof(JObject);
             }
 
+            // For out-of-process (worker) functions in AllVersionsAndDeletes mode, the parameter
+            // type surfaced to the host is the raw payload (JObject - after the JArray/string
+            // collapse above) rather than the worker's actual ChangeFeedItem<T> binding. Wrap so
+            // downstream type contracts (TriggerValueType, value binder, listener) all agree on
+            // ChangeFeedItem<JObject>. Intentionally NOT shimming arbitrary user POCOs: those are
+            // in-proc bindings where the user is expected to declare ChangeFeedItem<T> directly,
+            // and the listener's type guard will produce a clear InvalidOperationException at
+            // startup if they don't.
+            if (cosmosDBTriggerAttribute.ChangeFeedMode == CosmosDBChangeFeedMode.AllVersionsAndDeletes
+                && documentType == typeof(JObject))
+            {
+                documentType = typeof(ChangeFeedItem<JObject>);
+            }
+
             Type baseType = typeof(CosmosDBTriggerAttributeBindingProvider<>);
 
             Type genericBindingType = baseType.MakeGenericType(documentType);
 
-            Type[] typeArgs = { typeof(INameResolver), typeof(CosmosDBOptions), typeof(CosmosDBExtensionConfigProvider), typeof(ILoggerFactory) };
+            Type[] typeArgs = { typeof(INameResolver), typeof(CosmosDBOptions), typeof(CosmosDBExtensionConfigProvider), typeof(IDrainModeManager), typeof(ILoggerFactory) };
 
             ConstructorInfo constructor = genericBindingType.GetConstructor(typeArgs);
 
-            object[] constructorParameterValues = { _nameResolver, _options, _configProvider, _loggerFactory };
+            object[] constructorParameterValues = { _nameResolver, _options, _configProvider, _drainModeManager, _loggerFactory };
 
             object cosmosDBTriggerAttributeBindingProvider = constructor.Invoke(constructorParameterValues);
 

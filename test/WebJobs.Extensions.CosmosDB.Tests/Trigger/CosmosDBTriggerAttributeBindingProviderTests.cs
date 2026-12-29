@@ -11,6 +11,7 @@ using Microsoft.Azure.Cosmos;
 using Microsoft.Azure.WebJobs.Extensions.CosmosDB;
 using Microsoft.Azure.WebJobs.Extensions.CosmosDB.Tests;
 using Microsoft.Azure.WebJobs.Extensions.Tests.Common;
+using Microsoft.Azure.WebJobs.Host;
 using Microsoft.Azure.WebJobs.Host.Triggers;
 using Microsoft.Extensions.Azure;
 using Microsoft.Extensions.Configuration;
@@ -26,18 +27,19 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
     public class CosmosDBTriggerAttributeBindingProviderTests
     {
         private readonly ILoggerFactory _loggerFactory = new LoggerFactory();
-        private static readonly IConfiguration _baseConfig = CosmosDBTestUtility.BuildConfiguration(new List<Tuple<string, string>>()
-        {
+        private readonly IDrainModeManager _drainModeManager = Mock.Of<IDrainModeManager>();
+        private static readonly IConfiguration _baseConfig = CosmosDBTestUtility.BuildConfiguration(
+        [
             Tuple.Create(Constants.DefaultConnectionStringName, "AccountEndpoint=https://fromEnvironment;AccountKey=c29tZV9rZXk=;")
-        });
+        ]);
 
         private readonly CosmosDBOptions _options = new CosmosDBOptions();
 
-        public static IEnumerable<object[]> ValidCosmosDBTriggerBindigsWithLeaseHostOptionsParameters
-            => ValidCosmosDBTriggerBindigsWithLeaseHostOptions.GetParameters();
+        public static IEnumerable<object[]> ValidCosmosDBTriggerBindingsWithLeaseHostOptionsParameters
+            => ValidCosmosDBTriggerBindingsWithLeaseHostOptions.GetParameters();
 
-        public static IEnumerable<object[]> ValidCosmosDBTriggerBindigsWithChangeFeedOptionsParameters
-            => ValidCosmosDBTriggerBindigsWithChangeFeedOptions.GetParameters();
+        public static IEnumerable<object[]> ValidCosmosDBTriggerBindingsWithChangeFeedOptionsParameters
+            => ValidCosmosDBTriggerBindingsWithChangeFeedOptions.GetParameters();
 
         public static IEnumerable<object[]> InvalidCosmosDBTriggerParameters
         {
@@ -56,17 +58,17 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
 
         public static IEnumerable<object[]> ValidCosmosDBTriggerBindingsDifferentConnectionsParameters
         {
-            get { return ValidCosmosDBTriggerBindigsDifferentConnections.GetParameters(); }
+            get { return ValidCosmosDBTriggerBindingsDifferentConnections.GetParameters(); }
         }
 
         public static IEnumerable<object[]> ValidCosmosDBTriggerBindingsWithEnvironmentParameters
         {
-            get { return ValidCosmosDBTriggerBindigsWithEnvironment.GetParameters(); }
+            get { return ValidCosmosDBTriggerBindingsWithEnvironment.GetParameters(); }
         }
 
-        public static IEnumerable<object[]> ValidCosmosDBTriggerBindigsPreferredLocationsParameters
+        public static IEnumerable<object[]> ValidCosmosDBTriggerBindingsPreferredLocationsParameters
         {
-            get { return ValidCosmosDBTriggerBindigsPreferredLocations.GetParameters(); }
+            get { return ValidCosmosDBTriggerBindingsPreferredLocations.GetParameters(); }
         }
 
         public static IEnumerable<object[]> ValidCosmosDBTriggerBindingsCreateLeaseContainerParameters
@@ -74,16 +76,16 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
             get { return ValidCosmosDBTriggerBindingsCreateLeaseContainer.GetParameters(); }
         }
 
-        public static IEnumerable<object[]> ValidCosmosDBTriggerBindigsWithStartTimeParameters
+        public static IEnumerable<object[]> ValidCosmosDBTriggerBindingsWithStartTimeParameters
         {
-            get { return ValidCosmosDBTriggerBindigsWithStartTime.GetParameters(); }
+            get { return ValidCosmosDBTriggerBindingsWithStartTime.GetParameters(); }
         }
 
         [Theory]
         [MemberData(nameof(InvalidCosmosDBTriggerParameters))]
         public async Task InvalidParameters_Fail(ParameterInfo parameter)
         {
-            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(new TestNameResolver(), _options, CreateExtensionConfigProvider(_options, _baseConfig), _loggerFactory);
+            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(new TestNameResolver(), _options, CreateExtensionConfigProvider(_options, _baseConfig), _drainModeManager, _loggerFactory);
 
             InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(() => provider.TryCreateAsync(new TriggerBindingProviderContext(parameter, CancellationToken.None)));
 
@@ -103,7 +105,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
                 })
                 .Build();
 
-            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(nameResolver, _options, CreateExtensionConfigProvider(_options, config), _loggerFactory);
+            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(nameResolver, _options, CreateExtensionConfigProvider(_options, config), _drainModeManager, _loggerFactory);
 
             CosmosDBTriggerBinding<dynamic> binding = (CosmosDBTriggerBinding<dynamic>)await provider.TryCreateAsync(new TriggerBindingProviderContext(parameter, CancellationToken.None));
 
@@ -129,7 +131,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
                 })
                 .Build();
 
-            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(nameResolver, _options, CreateExtensionConfigProvider(_options, config), _loggerFactory);
+            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(nameResolver, _options, CreateExtensionConfigProvider(_options, config), _drainModeManager, _loggerFactory);
 
             CosmosDBTriggerBinding<dynamic> binding = (CosmosDBTriggerBinding<dynamic>)await provider.TryCreateAsync(new TriggerBindingProviderContext(parameter, CancellationToken.None));
 
@@ -144,14 +146,14 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
 
         [Theory]
         [MemberData(nameof(ValidCosmosDBTriggerBindingsWithDatabaseAndCollectionSettingsParameters))]
-        public async Task ValidCosmosDBTriggerBindigsWithDatabaseAndCollectionSettings_Succeed(ParameterInfo parameter)
+        public async Task ValidCosmosDBTriggerBindingsWithDatabaseAndCollectionSettings_Succeed(ParameterInfo parameter)
         {
             var nameResolver = new TestNameResolver();
             nameResolver.Values["CosmosDBConnectionString"] = "AccountEndpoint=https://fromSettings;AccountKey=c29tZV9rZXk=;";
             nameResolver.Values["aDatabase"] = "myDatabase";
             nameResolver.Values["aCollection"] = "myCollection";
 
-            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(nameResolver, _options, CreateExtensionConfigProvider(_options, _baseConfig), _loggerFactory);
+            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(nameResolver, _options, CreateExtensionConfigProvider(_options, _baseConfig), _drainModeManager, _loggerFactory);
 
             CosmosDBTriggerBinding<dynamic> binding = (CosmosDBTriggerBinding<dynamic>)await provider.TryCreateAsync(new TriggerBindingProviderContext(parameter, CancellationToken.None));
 
@@ -167,7 +169,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
 
         [Theory]
         [MemberData(nameof(ValidCosmosDBTriggerBindingsDifferentConnectionsParameters))]
-        public async Task ValidCosmosDBTriggerBindigsDifferentConnections_Succeed(ParameterInfo parameter)
+        public async Task ValidCosmosDBTriggerBindingsDifferentConnections_Succeed(ParameterInfo parameter)
         {
             var nameResolver = new TestNameResolver();
 
@@ -180,7 +182,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
                 })
                 .Build();
 
-            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(nameResolver, _options, CreateExtensionConfigProvider(_options, config), _loggerFactory);
+            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(nameResolver, _options, CreateExtensionConfigProvider(_options, config), _drainModeManager, _loggerFactory);
 
             CosmosDBTriggerBinding<dynamic> binding = (CosmosDBTriggerBinding<dynamic>)await provider.TryCreateAsync(new TriggerBindingProviderContext(parameter, CancellationToken.None));
 
@@ -204,7 +206,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
 
             _options.ConnectionMode = ConnectionMode.Direct;
 
-            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(nameResolver, _options, CreateExtensionConfigProvider(_options, config), _loggerFactory);
+            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(nameResolver, _options, CreateExtensionConfigProvider(_options, config), _drainModeManager, _loggerFactory);
 
             CosmosDBTriggerBinding<dynamic> binding = (CosmosDBTriggerBinding<dynamic>)await provider.TryCreateAsync(new TriggerBindingProviderContext(parameter, CancellationToken.None));
 
@@ -232,7 +234,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
 
             _options.UserAgentSuffix = "randomtext";
 
-            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(nameResolver, _options, CreateExtensionConfigProvider(_options, config), _loggerFactory);
+            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(nameResolver, _options, CreateExtensionConfigProvider(_options, config), _drainModeManager, _loggerFactory);
 
             CosmosDBTriggerBinding<dynamic> binding = (CosmosDBTriggerBinding<dynamic>)await provider.TryCreateAsync(new TriggerBindingProviderContext(parameter, CancellationToken.None));
 
@@ -244,13 +246,13 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
         }
 
         [Theory]
-        [MemberData(nameof(ValidCosmosDBTriggerBindigsPreferredLocationsParameters))]
-        public async Task ValidCosmosDBTriggerBindigsPreferredLocationsParameters_Succeed(ParameterInfo parameter)
+        [MemberData(nameof(ValidCosmosDBTriggerBindingsPreferredLocationsParameters))]
+        public async Task ValidCosmosDBTriggerBindingsPreferredLocationsParameters_Succeed(ParameterInfo parameter)
         {
             var nameResolver = new TestNameResolver();
             nameResolver.Values["regions"] = "East US, North Europe,";
 
-            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(nameResolver, _options, CreateExtensionConfigProvider(_options, _baseConfig), _loggerFactory);
+            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(nameResolver, _options, CreateExtensionConfigProvider(_options, _baseConfig), _drainModeManager, _loggerFactory);
 
             CosmosDBTriggerBinding<dynamic> binding = (CosmosDBTriggerBinding<dynamic>)await provider.TryCreateAsync(new TriggerBindingProviderContext(parameter, CancellationToken.None));
 
@@ -281,7 +283,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
         }
 
         [Theory]
-        [MemberData(nameof(ValidCosmosDBTriggerBindigsWithLeaseHostOptionsParameters))]
+        [MemberData(nameof(ValidCosmosDBTriggerBindingsWithLeaseHostOptionsParameters))]
         public async Task ValidLeaseHostOptions_Succeed(ParameterInfo parameter)
         {
             var nameResolver = new TestNameResolver();
@@ -299,7 +301,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
                 })
                 .Build();
 
-            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(nameResolver, _options, CreateExtensionConfigProvider(_options, config), _loggerFactory);
+            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(nameResolver, _options, CreateExtensionConfigProvider(_options, config), _drainModeManager, _loggerFactory);
 
             CosmosDBTriggerBinding<dynamic> binding = (CosmosDBTriggerBinding<dynamic>)await provider.TryCreateAsync(new TriggerBindingProviderContext(parameter, CancellationToken.None));
 
@@ -347,7 +349,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
                 .ThrowsAsync(new CosmosException("not found", System.Net.HttpStatusCode.NotFound, 0, Guid.NewGuid().ToString(), 0));
 
             mockDatabase
-                .Setup(m => m.CreateContainerAsync(It.IsAny<string>(), It.Is<string>(pk => pk == "/id"), It.IsAny<int?>(), It.IsAny<RequestOptions>(), It.IsAny<CancellationToken>()))
+                .Setup(m => m.CreateContainerAsync(It.Is<ContainerProperties>(cp => cp.PartitionKeyPath == "/id" && cp.DefaultTimeToLive == -1), It.IsAny<int?>(), It.IsAny<RequestOptions>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Mock.Of<ContainerResponse>());
 
             var factoryMock = new Mock<ICosmosDBServiceFactory>(MockBehavior.Strict);
@@ -355,14 +357,14 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
                 .Setup(f => f.CreateService(It.IsAny<string>(), It.IsAny<CosmosClientOptions>()))
                 .Returns(serviceMock.Object);
 
-            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(new TestNameResolver(), _options, CreateExtensionConfigProvider(factoryMock.Object, _options, config), _loggerFactory);
+            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(new TestNameResolver(), _options, CreateExtensionConfigProvider(factoryMock.Object, _options, config), _drainModeManager, _loggerFactory);
 
             CosmosDBTriggerBinding<dynamic> binding = (CosmosDBTriggerBinding<dynamic>)await provider.TryCreateAsync(new TriggerBindingProviderContext(parameter, CancellationToken.None));
 
             CosmosDBTriggerAttribute cosmosDBTriggerAttribute = parameter.GetCustomAttribute<CosmosDBTriggerAttribute>(inherit: false);
 
             mockDatabase
-                .Verify(m => m.CreateContainerAsync(It.IsAny<string>(), It.Is<string>(pk => pk == "/id"), It.IsAny<int?>(), It.IsAny<RequestOptions>(), It.IsAny<CancellationToken>()), Times.Once);
+                .Verify(m => m.CreateContainerAsync(It.Is<ContainerProperties>(cp => cp.PartitionKeyPath == "/id" && cp.DefaultTimeToLive == -1), It.IsAny<int?>(), It.IsAny<RequestOptions>(), It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Theory]
@@ -401,11 +403,11 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
                 .ThrowsAsync(new CosmosException("not found", System.Net.HttpStatusCode.NotFound, 0, Guid.NewGuid().ToString(), 0));
 
             mockDatabase
-                .Setup(m => m.CreateContainerAsync(It.IsAny<string>(), It.Is<string>(pk => pk == "/id"), It.IsAny<int?>(), It.IsAny<RequestOptions>(), It.IsAny<CancellationToken>()))
+                .Setup(m => m.CreateContainerAsync(It.Is<ContainerProperties>(cp => cp.PartitionKeyPath == "/id"), It.IsAny<int?>(), It.IsAny<RequestOptions>(), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new CosmosException("invalid for Gremlin API", System.Net.HttpStatusCode.BadRequest, 0, Guid.NewGuid().ToString(), 0));
 
             mockDatabase
-                .Setup(m => m.CreateContainerAsync(It.IsAny<string>(), It.Is<string>(pk => pk == "/partitionKey"), It.IsAny<int?>(), It.IsAny<RequestOptions>(), It.IsAny<CancellationToken>()))
+                .Setup(m => m.CreateContainerAsync(It.Is<ContainerProperties>(cp => cp.PartitionKeyPath == "/partitionKey"), It.IsAny<int?>(), It.IsAny<RequestOptions>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Mock.Of<ContainerResponse>());
 
             var factoryMock = new Mock<ICosmosDBServiceFactory>(MockBehavior.Strict);
@@ -413,21 +415,21 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
                 .Setup(f => f.CreateService(It.IsAny<string>(), It.IsAny<CosmosClientOptions>()))
                 .Returns(serviceMock.Object);
 
-            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(new TestNameResolver(), _options, CreateExtensionConfigProvider(factoryMock.Object, _options, config), _loggerFactory);
+            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(new TestNameResolver(), _options, CreateExtensionConfigProvider(factoryMock.Object, _options, config), _drainModeManager, _loggerFactory);
 
             CosmosDBTriggerBinding<dynamic> binding = (CosmosDBTriggerBinding<dynamic>)await provider.TryCreateAsync(new TriggerBindingProviderContext(parameter, CancellationToken.None));
 
             CosmosDBTriggerAttribute cosmosDBTriggerAttribute = parameter.GetCustomAttribute<CosmosDBTriggerAttribute>(inherit: false);
 
             mockDatabase
-                .Verify(m => m.CreateContainerAsync(It.IsAny<string>(), It.Is<string>(pk => pk == "/id"), It.IsAny<int?>(), It.IsAny<RequestOptions>(), It.IsAny<CancellationToken>()), Times.Once);
+                .Verify(m => m.CreateContainerAsync(It.Is<ContainerProperties>(cp => cp.PartitionKeyPath == "/id"), It.IsAny<int?>(), It.IsAny<RequestOptions>(), It.IsAny<CancellationToken>()), Times.Once);
 
             mockDatabase
-                .Verify(m => m.CreateContainerAsync(It.IsAny<string>(), It.Is<string>(pk => pk == "/partitionKey"), It.IsAny<int?>(), It.IsAny<RequestOptions>(), It.IsAny<CancellationToken>()), Times.Once);
+                .Verify(m => m.CreateContainerAsync(It.Is<ContainerProperties>(cp => cp.PartitionKeyPath == "/id"), It.IsAny<int?>(), It.IsAny<RequestOptions>(), It.IsAny<CancellationToken>()), Times.Once);
         }
 
         [Theory]
-        [MemberData(nameof(ValidCosmosDBTriggerBindigsWithChangeFeedOptionsParameters))]
+        [MemberData(nameof(ValidCosmosDBTriggerBindingsWithChangeFeedOptionsParameters))]
         public async Task ValidChangeFeedOptions_Succeed(ParameterInfo parameter)
         {
             var config = new ConfigurationBuilder()
@@ -438,7 +440,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
                 })
                 .Build();
 
-            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(new TestNameResolver(), _options, CreateExtensionConfigProvider(_options, config), _loggerFactory);
+            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(new TestNameResolver(), _options, CreateExtensionConfigProvider(_options, config), _drainModeManager, _loggerFactory);
 
             CosmosDBTriggerBinding<dynamic> binding = (CosmosDBTriggerBinding<dynamic>)await provider.TryCreateAsync(new TriggerBindingProviderContext(parameter, CancellationToken.None));
 
@@ -449,8 +451,27 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
             Assert.Equal(new Uri("https://fromSettings"), binding.LeaseContainer.Database.Client.Endpoint);
         }
 
+        [Fact]
+        public async Task ChangeFeedMode_AllVersionsAndDeletes_SetsAttribute()
+        {
+            var config = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string>
+                {
+                    { "CosmosDBConnectionString", "AccountEndpoint=https://fromSettings;AccountKey=c29tZV9rZXk=;" }
+                })
+                .Build();
+
+            var parameter = GetFirstParameter(typeof(ValidCosmosDBTriggerBindingsWithChangeFeedMode), "Func1");
+
+            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(new TestNameResolver(), _options, CreateExtensionConfigProvider(_options, config), _drainModeManager, _loggerFactory);
+
+            CosmosDBTriggerBinding<dynamic> binding = (CosmosDBTriggerBinding<dynamic>)await provider.TryCreateAsync(new TriggerBindingProviderContext(parameter, CancellationToken.None));
+
+            Assert.Equal(CosmosDBChangeFeedMode.AllVersionsAndDeletes, binding.CosmosDBAttribute.ChangeFeedMode);
+        }
+
         [Theory]
-        [MemberData(nameof(ValidCosmosDBTriggerBindigsWithStartTimeParameters))]
+        [MemberData(nameof(ValidCosmosDBTriggerBindingsWithStartTimeParameters))]
         public async Task ValidStartFromTime_Succeed(ParameterInfo parameter)
         {
             var nameResolver = new TestNameResolver();
@@ -464,7 +485,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
                 })
                 .Build();
 
-            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(nameResolver, _options, CreateExtensionConfigProvider(_options, config), _loggerFactory);
+            CosmosDBTriggerAttributeBindingProvider<dynamic> provider = new CosmosDBTriggerAttributeBindingProvider<dynamic>(nameResolver, _options, CreateExtensionConfigProvider(_options, config), _drainModeManager, _loggerFactory);
 
             CosmosDBTriggerBinding<dynamic> binding = (CosmosDBTriggerBinding<dynamic>)await provider.TryCreateAsync(new TriggerBindingProviderContext(parameter, CancellationToken.None));
 
@@ -488,11 +509,11 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
 
         private static CosmosDBExtensionConfigProvider CreateExtensionConfigProvider(ICosmosDBServiceFactory serviceFactory, CosmosDBOptions options, IConfiguration config = null)
         {
-            return new CosmosDBExtensionConfigProvider(new OptionsWrapper<CosmosDBOptions>(options), serviceFactory, new DefaultCosmosDBSerializerFactory(), new TestNameResolver(), NullLoggerFactory.Instance);
+            return new CosmosDBExtensionConfigProvider(new OptionsWrapper<CosmosDBOptions>(options), serviceFactory, new DefaultCosmosDBSerializerFactory(), new TestNameResolver(), Mock.Of<IDrainModeManager>(), NullLoggerFactory.Instance);
         }
 
         // These will use the default for ConnectionStringSetting, but override LeaseConnectionStringSetting
-        private static class ValidCosmosDBTriggerBindigsWithLeaseHostOptions
+        private static class ValidCosmosDBTriggerBindingsWithLeaseHostOptions
         {
             public static void Func1([CosmosDBTrigger("aDatabase", "aCollection", LeaseConnection = "LeaseConnectionString", LeaseContainerPrefix = "someLeasePrefix")] IReadOnlyList<dynamic> docs)
             {
@@ -504,7 +525,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
 
             public static IEnumerable<ParameterInfo[]> GetParameters()
             {
-                var type = typeof(ValidCosmosDBTriggerBindigsWithLeaseHostOptions);
+                var type = typeof(ValidCosmosDBTriggerBindingsWithLeaseHostOptions);
 
                 return new[]
                 {
@@ -515,7 +536,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
         }
 
         // These will set ConnectionStringSetting, which LeaseConnectionStringSetting should also use by default
-        private static class ValidCosmosDBTriggerBindigsWithChangeFeedOptions
+        private static class ValidCosmosDBTriggerBindingsWithChangeFeedOptions
         {
             public static void Func1([CosmosDBTrigger("aDatabase", "aCollection", Connection = "CosmosDBConnectionString", MaxItemsPerInvocation = 10, StartFromBeginning = true)] IReadOnlyList<dynamic> docs)
             {
@@ -531,7 +552,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
 
             public static IEnumerable<ParameterInfo[]> GetParameters()
             {
-                var type = typeof(ValidCosmosDBTriggerBindigsWithChangeFeedOptions);
+                var type = typeof(ValidCosmosDBTriggerBindingsWithChangeFeedOptions);
 
                 return new[]
                 {
@@ -539,6 +560,13 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
                     new[] { GetFirstParameter(type, "Func2") },
                     new[] { GetFirstParameter(type, "Func3") }
                 };
+            }
+        }
+
+        private static class ValidCosmosDBTriggerBindingsWithChangeFeedMode
+        {
+            public static void Func1([CosmosDBTrigger("aDatabase", "aCollection", Connection = "CosmosDBConnectionString", ChangeFeedMode = CosmosDBChangeFeedMode.AllVersionsAndDeletes)] IReadOnlyList<ChangeFeedItem<dynamic>> docs)
+            {
             }
         }
 
@@ -603,6 +631,10 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
             {
             }
 
+            public static void Func4([CosmosDBTrigger("%aDatabase%", "%aCollection%", Connection = "CosmosDBConnectionString")] JObject[] docs)
+            {
+            }
+
             public static IEnumerable<ParameterInfo[]> GetParameters()
             {
                 var type = typeof(ValidCosmosDBTriggerBindingsWithAppSettings);
@@ -611,12 +643,13 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
                 {
                     new[] { GetFirstParameter(type, "Func1") },
                     new[] { GetFirstParameter(type, "Func2") },
-                    new[] { GetFirstParameter(type, "Func3") }
+                    new[] { GetFirstParameter(type, "Func3") },
+                    new[] { GetFirstParameter(type, "Func4") }
                 };
             }
         }
 
-        private static class ValidCosmosDBTriggerBindigsDifferentConnections
+        private static class ValidCosmosDBTriggerBindingsDifferentConnections
         {
             public static void Func1([CosmosDBTrigger("aDatabase", "aCollection", Connection = "CosmosDBConnectionString", LeaseConnection = "LeaseCosmosDBConnectionString")] IReadOnlyList<dynamic> docs)
             {
@@ -628,7 +661,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
 
             public static IEnumerable<ParameterInfo[]> GetParameters()
             {
-                var type = typeof(ValidCosmosDBTriggerBindigsDifferentConnections);
+                var type = typeof(ValidCosmosDBTriggerBindingsDifferentConnections);
 
                 return new[]
                 {
@@ -638,7 +671,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
             }
         }
 
-        private static class ValidCosmosDBTriggerBindigsWithEnvironment
+        private static class ValidCosmosDBTriggerBindingsWithEnvironment
         {
             public static void Func1([CosmosDBTrigger("aDatabase", "aCollection")] IReadOnlyList<dynamic> docs)
             {
@@ -648,19 +681,24 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
             {
             }
 
+            public static void Func4([CosmosDBTrigger("aDatabase", "aCollection")] JObject[] docs)
+            {
+            }
+
             public static void Func3([CosmosDBTrigger("aDatabase", "aCollection", LeaseDatabaseName = "aDatabase", LeaseContainerName = "aLeaseCollection")] IReadOnlyList<dynamic> docs)
             {
             }
 
             public static IEnumerable<ParameterInfo[]> GetParameters()
             {
-                var type = typeof(ValidCosmosDBTriggerBindigsWithEnvironment);
+                var type = typeof(ValidCosmosDBTriggerBindingsWithEnvironment);
 
                 return new[]
                 {
                     new[] { GetFirstParameter(type, "Func1") },
                     new[] { GetFirstParameter(type, "Func2") },
-                    new[] { GetFirstParameter(type, "Func3") }
+                    new[] { GetFirstParameter(type, "Func3") },
+                    new[] { GetFirstParameter(type, "Func4") }
                 };
             }
         }
@@ -672,6 +710,10 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
             }
 
             public static void Func2([CosmosDBTrigger("%aDatabase%-test", "%aCollection%-test")] JArray docs)
+            {
+            }
+
+            public static void Func4([CosmosDBTrigger("%aDatabase%-test", "%aCollection%-test")] JObject[] docs)
             {
             }
 
@@ -687,12 +729,13 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
                 {
                     new[] { GetFirstParameter(type, "Func1") },
                     new[] { GetFirstParameter(type, "Func2") },
-                    new[] { GetFirstParameter(type, "Func3") }
+                    new[] { GetFirstParameter(type, "Func3") },
+                    new[] { GetFirstParameter(type, "Func4") }
                 };
             }
         }
 
-        private static class ValidCosmosDBTriggerBindigsPreferredLocations
+        private static class ValidCosmosDBTriggerBindingsPreferredLocations
         {
             public static void Func1([CosmosDBTrigger("aDatabase", "aCollection", PreferredLocations = "East US, North Europe,")] IReadOnlyList<dynamic> docs)
             {
@@ -704,7 +747,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
 
             public static IEnumerable<ParameterInfo[]> GetParameters()
             {
-                var type = typeof(ValidCosmosDBTriggerBindigsPreferredLocations);
+                var type = typeof(ValidCosmosDBTriggerBindingsPreferredLocations);
 
                 return new[]
                 {
@@ -731,7 +774,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
             }
         }
 
-        private static class ValidCosmosDBTriggerBindigsWithStartTime
+        private static class ValidCosmosDBTriggerBindingsWithStartTime
         {
             public static void Func1([CosmosDBTrigger("ItemDB", "ItemCollection", Connection = "CosmosDBConnectionString", StartFromTime = "%StartTimeValue%")] IReadOnlyList<dynamic> docs)
             {
@@ -739,7 +782,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDBTrigger.Tests
 
             public static IEnumerable<ParameterInfo[]> GetParameters()
             {
-                var type = typeof(ValidCosmosDBTriggerBindigsWithStartTime);
+                var type = typeof(ValidCosmosDBTriggerBindingsWithStartTime);
 
                 return new[]
                 {

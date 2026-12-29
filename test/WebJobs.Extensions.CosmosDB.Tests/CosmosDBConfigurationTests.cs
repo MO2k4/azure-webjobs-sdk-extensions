@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Microsoft.Azure.WebJobs.Extensions.Tests.Common;
 using Microsoft.Azure.WebJobs.Extensions.Tests.Extensions.CosmosDB.Models;
+using Microsoft.Azure.WebJobs.Host;
 using Microsoft.Extensions.Azure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -29,7 +30,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDB.Tests
         {
             // Arrange
             var options = new CosmosDBOptions();
-            var config = new CosmosDBExtensionConfigProvider(new OptionsWrapper<CosmosDBOptions>(options), new DefaultCosmosDBServiceFactory(_baseConfig, Mock.Of<AzureComponentFactory>()), new DefaultCosmosDBSerializerFactory(), new TestNameResolver(), NullLoggerFactory.Instance);
+            var config = new CosmosDBExtensionConfigProvider(new OptionsWrapper<CosmosDBOptions>(options), new DefaultCosmosDBServiceFactory(_baseConfig, Mock.Of<AzureComponentFactory>()), new DefaultCosmosDBSerializerFactory(), new TestNameResolver(), Mock.Of<IDrainModeManager>(), NullLoggerFactory.Instance);
             var attribute = new CosmosDBAttribute { Id = "abcdef" };
 
             // Act
@@ -65,6 +66,27 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDB.Tests
             Assert.True(context.Service.Endpoint.ToString().Contains("default"));
         }
 
+        [Fact]
+        public void CreateParameterBindingData_CreatesValidParameterBindingDataObject()
+        {
+            var config = InitializeExtensionConfigProvider();
+
+            var sqlQueryParameters = new List<(string, object)>();
+            sqlQueryParameters.Add(("id", "1"));
+            var attribute = new CosmosDBAttribute("testDb", "testContainer") { Connection = "testConnection", Id = "id", SqlQueryParameters = sqlQueryParameters };
+            var data = @"{""DatabaseName"":""testDb"",""ContainerName"":""testContainer"",""CreateIfNotExists"":false,""Connection"":""testConnection"",""Id"":""id"",""PartitionKey"":null,""ContainerThroughput"":0,""SqlQuery"":null,""SqlQueryParameters"":{""id"":""1""},""PreferredLocations"":null}";
+            var expectedBinaryData = new BinaryData(data).ToString();
+
+            // Act
+            var pbdObj = config.CreateParameterBindingData(attribute);
+
+            // Assert
+            Assert.Equal("CosmosDB", pbdObj.Source);
+            Assert.Equal("1.0", pbdObj.Version);
+            Assert.Equal(expectedBinaryData, pbdObj.Content.ToString());
+            Assert.Equal("application/json", pbdObj.ContentType);
+        }
+
         [Theory]
         [InlineData(typeof(IEnumerable<string>), true)]
         [InlineData(typeof(IEnumerable<Item>), true)]
@@ -83,7 +105,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDB.Tests
             var options = new CosmosDBOptions();
             var factory = new DefaultCosmosDBServiceFactory(_baseConfig, Mock.Of<AzureComponentFactory>());
             var nameResolver = new TestNameResolver();
-            var configProvider = new CosmosDBExtensionConfigProvider(new OptionsWrapper<CosmosDBOptions>(options), factory, new DefaultCosmosDBSerializerFactory(), nameResolver, NullLoggerFactory.Instance);
+            var configProvider = new CosmosDBExtensionConfigProvider(new OptionsWrapper<CosmosDBOptions>(options), factory, new DefaultCosmosDBSerializerFactory(), nameResolver, Mock.Of<IDrainModeManager>(), NullLoggerFactory.Instance);
 
             var context = TestHelpers.CreateExtensionConfigContext(nameResolver);
 

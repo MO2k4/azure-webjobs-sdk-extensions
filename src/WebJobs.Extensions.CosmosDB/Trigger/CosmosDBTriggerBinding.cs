@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Threading.Tasks;
 using Microsoft.Azure.Cosmos;
+using Microsoft.Azure.WebJobs.Host;
 using Microsoft.Azure.WebJobs.Host.Bindings;
 using Microsoft.Azure.WebJobs.Host.Listeners;
 using Microsoft.Azure.WebJobs.Host.Protocols;
@@ -14,6 +15,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Microsoft.Azure.WebJobs.Extensions.CosmosDB
 {
+    [SupportsRetry]
     internal class CosmosDBTriggerBinding<T> : ITriggerBinding
     {
         private static readonly IReadOnlyDictionary<string, Type> _emptyBindingContract = new Dictionary<string, Type>();
@@ -24,6 +26,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDB
         private readonly Container _monitoredContainer;
         private readonly Container _leaseContainer;
         private readonly CosmosDBTriggerAttribute _cosmosDBAttribute;
+        private readonly IDrainModeManager _drainModeManager;
 
         public CosmosDBTriggerBinding(
             ParameterInfo parameter, 
@@ -31,6 +34,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDB
             Container monitoredContainer,
             Container leaseContainer,
             CosmosDBTriggerAttribute cosmosDBAttribute,
+            IDrainModeManager drainModeManager,
             ILogger logger)
         {
             _monitoredContainer = monitoredContainer;
@@ -38,6 +42,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDB
             _cosmosDBAttribute = cosmosDBAttribute;
             _parameter = parameter;
             _processorName = processorName;
+            _drainModeManager = drainModeManager;
             _logger = logger;
         }
 
@@ -60,11 +65,11 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDB
 
         internal CosmosDBTriggerAttribute CosmosDBAttribute => _cosmosDBAttribute;
 
-        public IReadOnlyDictionary<string, Type> BindingDataContract => CosmosDBTriggerBinding<T>._emptyBindingContract;
+        public IReadOnlyDictionary<string, Type> BindingDataContract => _emptyBindingContract;
 
         public Task<ITriggerData> BindAsync(object value, ValueBindingContext context)
         {
-            IValueProvider valueBinder = new CosmosDBTriggerValueBinder(_parameter, value);
+            IValueProvider valueBinder = new CosmosDBTriggerValueBinder(_parameter, value, _cosmosDBAttribute);
             return Task.FromResult<ITriggerData>(new TriggerData(valueBinder, _emptyBindingData));
         }
 
@@ -79,11 +84,12 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDB
             return Task.FromResult<IListener>(new CosmosDBTriggerListener<T>(
                 context.Executor,
                 context.Descriptor.Id,
-                this._processorName,
-                this._monitoredContainer, 
-                this._leaseContainer, 
-                this._cosmosDBAttribute,
-                this._logger));
+                _processorName,
+                _monitoredContainer,
+                _leaseContainer,
+                _cosmosDBAttribute,
+                _drainModeManager,
+                _logger));
         }
 
         /// <summary>
@@ -96,7 +102,7 @@ namespace Microsoft.Azure.WebJobs.Extensions.CosmosDB
             {
                 Name = _parameter.Name,
                 Type = CosmosDBTriggerConstants.TriggerName,
-                CollectionName = this._monitoredContainer.Id
+                CollectionName = _monitoredContainer.Id
             };
         }
     }

@@ -1,30 +1,21 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
+
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
-    <AssemblyName>Microsoft.Azure.WebJobs.Extensions.CosmosDB</AssemblyName>
-    <RootNamespace>Microsoft.Azure.WebJobs.Extensions.CosmosDB</RootNamespace>
-    <PackageId>Microsoft.Azure.WebJobs.Extensions.CosmosDB</PackageId>
     <Description>This package contains binding extensions for Azure Cosmos DB.</Description>
+    <ReleaseNotesFile Condition="'$(Preview)' == 'true'">release_notes_preview.md</ReleaseNotesFile>
   </PropertyGroup>
-  <Import Project="..\..\build\common.props" />
-  <PropertyGroup>
-    <Version>$(CosmosDBVersion)</Version>
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|AnyCPU'">
-    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <WarningsAsErrors />
-  </PropertyGroup>
-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
-    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <WarningsAsErrors />
-  </PropertyGroup>
+
   <ItemGroup>
-    <PackageReference Include="Microsoft.Azure.Cosmos" Version="3.25.0" />
-    <PackageReference Include="Microsoft.Azure.WebJobs" Version="3.0.32" />
-    <PackageReference Include="Microsoft.CSharp" Version="4.5.0" />
-    <PackageReference Include="Microsoft.Extensions.Azure" Version="1.1.0" />
+    <PackageReference Include="Microsoft.Azure.Cosmos" Version="3.60.0" />
+    <PackageReference Include="Microsoft.Azure.WebJobs" Version="3.0.44" />
+    <PackageReference Include="Microsoft.CSharp" Version="4.7.0" />
+    <PackageReference Include="Microsoft.Extensions.Azure" Version="1.13.1" />
+    <PackageReference Include="Microsoft.Azure.Core.NewtonsoftJson" Version="2.0.0" />
   </ItemGroup>
-  <ItemGroup>
-    <PackageReference Update="StyleCop.Analyzers" Version="1.1.0-beta009" />
+
+  <ItemGroup Condition="'$(Preview)' == 'true'">
+    <PackageReference Update="Microsoft.Azure.Cosmos" Version="3.61.0-preview.0" />
   </ItemGroup>
+
 </Project>
